@@ -1,0 +1,106 @@
+name: ddev-codex
+
+ddev_version_constraint: '>= v1.24.10'
+
+dependencies:
+  - trebormc/ddev-ai-ssh
+  - trebormc/ddev-playwright-mcp
+  - trebormc/ddev-beads
+  - trebormc/ddev-agents-sync
+
+pre_install_actions:
+  - |
+    #ddev-description:Checking prerequisites for Codex
+    echo "Installing ddev-codex add-on..."
+  - |
+    #ddev-description:Creating shared Codex config directory
+    CODEX_CONFIG_DIR="${HOME}/.ddev/codex"
+    if [ ! -d "$CODEX_CONFIG_DIR" ]; then
+      mkdir -p "$CODEX_CONFIG_DIR"
+      chmod 700 "$CODEX_CONFIG_DIR"
+      echo "Created shared config directory: $CODEX_CONFIG_DIR"
+    fi
+
+project_files:
+  - docker-compose.codex.yaml
+  - codex-build/Dockerfile.codex
+  - codex-build/entrypoint.sh
+  - codex-build/ssh-config
+  - codex-build/config.default.toml
+  - codex-build/hooks.default.json
+  - commands/host/codex
+  - commands/host/cx
+  - .env.multica.example
+
+global_files: []
+
+post_install_actions:
+  - |
+    #ddev-description:Configuring Codex environment
+    if [ ! -f .env.codex ]; then
+      cat > .env.codex << 'ENVEOF'
+    # Codex environment configuration
+
+    # Shared config directory for Codex credentials (auth.json) and optional
+    # user-level config.toml / AGENTS.md. Shared across ALL DDEV projects so
+    # you only need to sign in once. Change only if you need another location.
+    HOST_CODEX_CONFIG_DIR=${HOME}/.ddev/codex
+
+    # npm version of @openai/codex baked into the image ("latest" or e.g. 0.178.0)
+    CODEX_VERSION=latest
+
+    # Update Codex on every container start (set to false to keep the version
+    # baked into the image)
+    CODEX_AUTO_UPDATE=true
+
+    # Optional API-key auth for headless runs (codex exec) instead of a
+    # ChatGPT login. Never commit a real key.
+    #CODEX_API_KEY=
+
+    # Timezone
+    TZ=UTC
+    ENVEOF
+      echo "Created .env.codex — review auth options in .ddev/.env.codex"
+    else
+      echo ".env.codex already exists, skipping"
+    fi
+  - |
+    #ddev-description:Validating Codex config directory
+    if [ -f .env.codex ]; then
+      eval "$(grep '^[[:space:]]*HOST_CODEX_CONFIG_DIR=' .env.codex)"
+    fi
+    CODEX_DIR="${HOST_CODEX_CONFIG_DIR:-${HOME}/.ddev/codex}"
+    if [ ! -d "$CODEX_DIR" ]; then
+      mkdir -p "$CODEX_DIR"
+      chmod 700 "$CODEX_DIR"
+      echo "Created config directory: $CODEX_DIR"
+    fi
+    # auth.json is NOT created here: Codex writes it on the first login
+    # (the container links ~/.codex/auth.json to this directory).
+    echo ""
+    echo "Authentication: run 'ddev codex login --device-auth' (ChatGPT plan; enable"
+    echo "device code login in your ChatGPT security settings first), or copy an"
+    echo "existing ~/.codex/auth.json into $CODEX_DIR, or set CODEX_API_KEY in"
+    echo ".ddev/.env.codex for headless runs."
+    echo ""
+  - |
+    #ddev-description:Preparing Multica integration (optional, shared across AI addons)
+    MULTICA_DIR="${HOME}/.ddev/multica"
+    mkdir -p "$MULTICA_DIR"
+    if [ -f .env.multica.example ]; then
+      cp .env.multica.example "$MULTICA_DIR/.env.multica.example"
+    fi
+    MULTICA_ENV="$MULTICA_DIR/.env.multica"
+    if [ ! -f "$MULTICA_ENV" ]; then
+      : > "$MULTICA_ENV"
+    fi
+    if grep -q '^[[:space:]]*MULTICA_TOKEN=[^[:space:]]\+' .env.multica "$MULTICA_ENV" 2>/dev/null; then
+      echo "Multica: token detected — the daemon starts on the next ddev restart."
+    else
+      echo "Multica: no MULTICA_TOKEN configured — daemon disabled."
+    fi
+
+removal_actions:
+  - |
+    #ddev-description:Cleaning up Codex
+    echo "Codex add-on removed."

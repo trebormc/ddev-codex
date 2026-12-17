@@ -1,0 +1,104 @@
+#ddev-generated
+# Codex AI container for DDEV
+# Provides OpenAI's Codex CLI with access to the web container
+# Install: ddev add-on get trebormc/ddev-codex
+
+services:
+  codex:
+    container_name: ddev-${DDEV_SITENAME}-codex
+    hostname: codex
+    build:
+      context: .
+      dockerfile: codex-build/Dockerfile.codex
+      args:
+        USER_UID: ${DDEV_UID:-1000}
+        USER_GID: ${DDEV_GID:-1000}
+        CODEX_VERSION: ${CODEX_VERSION:-latest}
+    labels:
+      com.ddev.site-name: ${DDEV_SITENAME}
+      com.ddev.approot: ${DDEV_APPROOT}
+    restart: "no"
+    user: "${DDEV_UID:-1000}:${DDEV_GID:-1000}"
+    working_dir: /var/www/html
+
+    depends_on:
+      web:
+        condition: service_started
+      playwright-mcp:
+        condition: service_started
+      beads:
+        condition: service_started
+      agents-sync:
+        condition: service_healthy
+
+    volumes:
+      - ../:/var/www/html
+      # Agents and skills from the agents-sync volume, mounted into Codex's
+      # SYSTEM config layer (/etc/codex). The user layer (~/.codex) and the
+      # project's own .codex/ and .agents/skills/ load on top of it.
+      - type: volume
+        source: agents-codex-data
+        target: /etc/codex/agents
+        volume:
+          subpath: agents
+        read_only: true
+      - type: volume
+        source: agents-codex-data
+        target: /etc/codex/skills
+        volume:
+          subpath: skills
+        read_only: true
+      # Full agents volume: AGENTS.md, generated config and hooks, ai-delegate
+      - agents-codex-data:/agents-data:ro
+      # Shared host directory (read-write): auth.json (one login for every
+      # project), and optionally config.toml (user layer) and AGENTS.md
+      # (replaces the synced orchestrator).
+      - ${HOST_CODEX_CONFIG_DIR}:/host-codex-config
+      # Codex home: sessions (codex resume), logs and state survive restarts.
+      - codex-home:/home/codex/.codex
+      # Multica daemon: env file from the shared ~/.ddev/multica/ directory.
+      - ${HOME}/.ddev/multica/.env.multica:/home/codex/.env.multica:ro
+      - ${HOME}/.ddev/multica/.env.multica.example:/home/codex/.env.multica.example:ro
+      - ddev-global-cache:/mnt/ddev-global-cache
+
+    environment:
+      - HOME=/home/codex
+      - CODEX_HOME=/home/codex/.codex
+      - DDEV_SITENAME
+      - DDEV_PRIMARY_URL
+      - DDEV_HTTP_URL=http://${DDEV_SITENAME}.ddev.site
+      - DDEV_DOCROOT
+      - IS_DDEV_PROJECT=true
+      - WEB_CONTAINER=ddev-${DDEV_SITENAME}-web
+      - DB_CONTAINER=ddev-${DDEV_SITENAME}-db
+      - PLAYWRIGHT_MCP_URL=http://playwright-mcp:8931/mcp
+      - BEADS_CONTAINER=ddev-${DDEV_SITENAME}-beads
+      # Update Codex on every container start (see entrypoint).
+      # Set CODEX_AUTO_UPDATE=false in .ddev/.env.codex to opt out.
+      - CODEX_AUTO_UPDATE=${CODEX_AUTO_UPDATE:-true}
+      - TZ=${TZ:-UTC}
+      - VIRTUAL_HOST=${DDEV_HOSTNAME}
+
+    command: ["sleep", "infinity"]
+    stdin_open: true
+    tty: true
+
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+    networks:
+      - default
+      - ddev_default
+
+networks:
+  ddev_default:
+    name: ddev_default
+    external: true
+
+volumes:
+  agents-codex-data:
+    name: ddev-${DDEV_SITENAME}-agents-codex
+  codex-home:
+    name: ddev-${DDEV_SITENAME}-codex-home
+  ddev-global-cache:
+    external: true

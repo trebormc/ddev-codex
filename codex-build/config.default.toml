@@ -1,0 +1,27 @@
+#ddev-generated
+# Baked defaults for Codex in DDEV. The entrypoint writes them, plus the
+# model chosen in .env.agents and the Playwright MCP server, to
+# /etc/codex/config.toml: Codex's SYSTEM layer. Everything here can be
+# overridden in ~/.ddev/codex/config.toml on the host (user layer, all
+# projects) or in the project's .codex/config.toml (project layer).
+
+# The container is the sandbox: Codex's own Linux sandbox (bubblewrap) needs
+# user namespaces, which an unprivileged Docker container does not give.
+approval_policy = "never"
+sandbox_mode = "danger-full-access"
+
+# The image is updated by the entrypoint (CODEX_AUTO_UPDATE), not by the TUI.
+check_for_update_on_startup = false
+
+# No keyring in the container: keep credentials in auth.json, which the
+# entrypoint links to the shared host directory.
+cli_auth_credentials_store = "file"
+
+# Projects that only ship a CLAUDE.md still give Codex their instructions.
+project_doc_fallback_filenames = ["CLAUDE.md"]
+project_doc_max_bytes = 262144
+
+# The project is mounted here; trusting it loads its AGENTS.md / CLAUDE.md
+# and its .codex/ config.
+[projects."/var/www/html"]
+trust_level = "trusted"

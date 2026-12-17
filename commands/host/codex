@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+
+#ddev-generated
+## Description: Access the Codex AI container (TUI, codex subcommands or shell)
+## Usage: codex [tui [title...]|shell|-codex-option...|codex-subcommand...|command...]
+## Example: "ddev codex" for the TUI, "ddev codex login --device-auth" to sign in, "ddev codex exec 'task'" for a headless run, "ddev codex resume --last", "ddev codex shell" for bash, "ddev codex <command>" to run a command
+## ExecRaw: true
+
+CODEX_CONTAINER="ddev-${DDEV_SITENAME}-codex"
+
+# Allocate a TTY only when attached to a terminal, so the command also works
+# in scripts, pipes and CI ("the input device is not a TTY" otherwise).
+if [ -t 0 ] && [ -t 1 ]; then
+    EXEC_FLAGS=(-it)
+else
+    EXEC_FLAGS=(-i)
+fi
+
+set_tab_title() {
+    # Never write escape sequences into piped or captured output.
+    [ -t 1 ] || return 0
+    local custom_title="$1"
+    if [ -n "$custom_title" ]; then
+        printf '\033]0;%s - %s\007' "${DDEV_SITENAME}" "$custom_title"
+    else
+        printf '\033]0;%s - Codex\007' "${DDEV_SITENAME}"
+    fi
+}
+
+restore_tab_title() {
+    [ -t 1 ] || return 0
+    printf '\033]0;%s\007' "${TERM_PROGRAM:-Terminal}"
+}
+
+# Runs codex with the tab title owned by this script.
+run_codex() {
+    local title="$1"
+    shift
+    set_tab_title "$title"
+    trap restore_tab_title EXIT
+    docker exec "${EXEC_FLAGS[@]}" -u codex \
+        -e DDEV_TUI_TITLE="${title:-Codex}" \
+        "$CODEX_CONTAINER" codex "$@"
+}
+
+case "$1" in
+    ""|"tui")
+        if [ "$1" = "tui" ]; then
+            shift
+        fi
+        run_codex "$*"
+        ;;
+    "shell"|"bash")
+        set_tab_title "shell"
+        trap restore_tab_title EXIT
+        docker exec "${EXEC_FLAGS[@]}" -u codex "$CODEX_CONTAINER" bash
+        ;;
+    "codex")
+        # "ddev codex codex ..." lands here: everything after it goes to codex.
+        shift
+        run_codex "" "$@"
+        ;;
+    -*|exec|e|login|logout|resume|fork|review|mcp|mcp-server|app-server|apply|sandbox|debug|completion|features|cloud|help)
+        # An option or a codex subcommand: it is meant for codex.
+        run_codex "" "$@"
+        ;;
+    *)
+        set_tab_title "$1"
+        trap restore_tab_title EXIT
+        docker exec "${EXEC_FLAGS[@]}" -u codex "$CODEX_CONTAINER" "$@"
+        ;;
+esac

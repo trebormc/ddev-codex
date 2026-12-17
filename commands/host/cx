@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+
+#ddev-generated
+## Description: Shortcut for "ddev codex"
+## Usage: cx [codex arguments...]
+## Example: "ddev cx", "ddev cx exec 'summarise the README'", "ddev cx shell"
+## ExecRaw: true
+
+exec ddev codex "$@"
