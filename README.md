@@ -28,8 +28,9 @@ ddev codex login --device-auth   # once, for all projects
 ddev codex                       # interactive TUI
 ```
 
-This add-on is not part of `ddev-ai-workspace`'s default set: install it on its own.
-Its dependencies are installed with it.
+[ddev-ai-workspace](https://github.com/trebormc/ddev-ai-workspace) installs it by default,
+next to Claude Code and OpenCode; its `AI_WORKSPACE_TOOLS` setting picks which of the three
+you get. Installed on its own, as above, its dependencies come with it.
 
 ## Prerequisites
 
